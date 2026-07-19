@@ -1,0 +1,6 @@
+http:
+  middlewares:
+    garmin-auth:
+      basicAuth:
+        users:
+          - "garmin:REPLACE_WITH_HTPASSWD_HASH"

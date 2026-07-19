@@ -731,6 +731,122 @@ docker volume rm garmin_mcp_garmin-tokens
 To use the Dockerized MCP server with Claude Desktop, you can configure it to communicate with the container. However, note that MCP servers typically communicate via stdio, which works best with direct process execution. For Docker-based deployments, consider using the standard `uvx` method shown in the [With Claude Desktop](#with-claude-desktop) section instead.
 
 
+#### Production deployment with Traefik and Cloudflare Tunnel
+
+This repository includes a Docker Compose stack with **Traefik** as a reverse proxy and **basic auth** in front of the MCP HTTP endpoint. Use this when exposing the server through a Cloudflare Tunnel (or any public hostname).
+
+**Architecture:**
+
+```text
+Client (Cursor) -> Cloudflare Tunnel -> Traefik :80 -> Garmin MCP :8000
+```
+
+**Files:**
+
+| File | Committed | Purpose |
+|------|-----------|---------|
+| `.env.example` | yes | Template for required environment variables |
+| `.env` | no (gitignored) | Garmin credentials + Traefik auth password |
+| `traefik/conf/middleware.yaml.example` | yes | Template for Traefik basic auth middleware |
+| `traefik/conf/middleware.yaml` | no (gitignored) | Generated bcrypt hash for Traefik |
+| `scripts/setup-traefik-auth.sh` | yes | Generates password + middleware file |
+
+##### 1. Create your local environment file
+
+```bash
+cp .env.example .env
+# Edit .env and set GARMIN_EMAIL / GARMIN_PASSWORD
+```
+
+##### 2. Generate Traefik basic auth credentials
+
+```bash
+./scripts/setup-traefik-auth.sh
+```
+
+This script will:
+
+1. Generate a random `TRAEFIK_BASIC_AUTH_PASSWORD` in `.env` (if not already set)
+2. Create `traefik/conf/middleware.yaml` with a bcrypt hash
+3. Print a ready-to-paste `~/.cursor/mcp.json` snippet with the `Authorization: Basic ...` header
+
+To rotate credentials later, set a new password in `.env` and re-run the script:
+
+```bash
+# in .env
+TRAEFIK_BASIC_AUTH_PASSWORD=your-new-password
+./scripts/setup-traefik-auth.sh
+docker compose up -d
+```
+
+##### 3. Retrieve the auth token for MCP clients
+
+The MCP client needs a **Basic auth** header, not the raw password.
+
+**Option A — use the setup script output** (recommended after first run):
+
+```bash
+./scripts/setup-traefik-auth.sh
+```
+
+**Option B — build it manually:**
+
+```bash
+source .env
+printf "%s:%s" "$TRAEFIK_BASIC_AUTH_USER" "$TRAEFIK_BASIC_AUTH_PASSWORD" | base64
+```
+
+Then add to `~/.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "garmin": {
+      "url": "https://garmin-mcp.dgone.net/mcp",
+      "headers": {
+        "Authorization": "Basic <base64-output>"
+      }
+    }
+  }
+}
+```
+
+##### 4. Configure Cloudflare Tunnel
+
+In Cloudflare Zero Trust, add a published application route:
+
+| Field | Value |
+|-------|-------|
+| Hostname | `garmin-mcp.dgone.net` |
+| Service | `http://localhost:80` |
+
+Traefik routes by `Host` header to the Garmin MCP container.
+
+##### 5. Start the stack
+
+```bash
+docker compose up -d
+```
+
+Verify:
+
+```bash
+# Should return 401 (auth required)
+curl -sS -o /dev/null -w "%{http_code}\n" https://garmin-mcp.dgone.net/healthz
+
+# Should return ok
+source .env
+curl -u "$TRAEFIK_BASIC_AUTH_USER:$TRAEFIK_BASIC_AUTH_PASSWORD" https://garmin-mcp.dgone.net/healthz
+```
+
+##### Security notes
+
+- **Never commit** `.env` or `traefik/conf/middleware.yaml` — both are gitignored
+- Only commit `.env.example` and `traefik/conf/middleware.yaml.example`
+- The Garmin MCP HTTP endpoint has no built-in auth; Traefik basic auth is required for public exposure
+- Rotate `TRAEFIK_BASIC_AUTH_PASSWORD` if it may have been shared or logged
+
+
 ## Usage Examples
 
 Once connected in Claude, you can ask questions like:
