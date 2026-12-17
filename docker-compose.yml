@@ -40,6 +40,17 @@ services:
       - "traefik.http.routers.garmin-mcp.entrypoints=web"
       - "traefik.http.routers.garmin-mcp.rule=Host(`garmin-mcp.dgone.net`)"
       - "traefik.http.routers.garmin-mcp.middlewares=garmin-auth@file"
+      - "traefik.http.routers.garmin-mcp.service=garmin-mcp"
+      # Secret-path route for clients that can't send an auth header (Claude
+      # connectors): https://garmin-mcp.dgone.net/mcp/<GARMIN_MCP_PATH_SECRET>
+      # skips basic auth and is rewritten to /mcp. The URL is the credential.
+      # Compose refuses to start without the secret, so this never opens /mcp/.
+      - "traefik.http.routers.garmin-mcp-secret.entrypoints=web"
+      - "traefik.http.routers.garmin-mcp-secret.rule=Host(`garmin-mcp.dgone.net`) && Path(`/mcp/${GARMIN_MCP_PATH_SECRET:?set GARMIN_MCP_PATH_SECRET in .env (openssl rand -hex 32)}`)"
+      - "traefik.http.routers.garmin-mcp-secret.priority=1000"
+      - "traefik.http.routers.garmin-mcp-secret.middlewares=garmin-secret-path"
+      - "traefik.http.routers.garmin-mcp-secret.service=garmin-mcp"
+      - "traefik.http.middlewares.garmin-secret-path.replacepath.path=/mcp"
 
 volumes:
   garmin-tokens:

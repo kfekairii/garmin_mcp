@@ -462,6 +462,24 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json` on macO
 }
 ```
 
+### Claude connector (secret URL)
+
+Claude's custom connectors can't send a basic auth header, so the server also answers at a secret path that skips basic auth:
+
+```text
+https://garmin-mcp.dgone.net/mcp/<GARMIN_MCP_PATH_SECRET>
+```
+
+Traefik matches that exact path and rewrites it to `/mcp`. Anything else on the hostname still needs basic auth. The secret is a 64-character hex string in `.env` (`openssl rand -hex 32`); `docker compose` refuses to start without it.
+
+**Anyone who has this URL gets full read/write access to your Garmin data, so keep it private.** To print it on the server:
+
+```bash
+grep '^GARMIN_MCP_PATH_SECRET=' .env | sed 's|^GARMIN_MCP_PATH_SECRET=|https://garmin-mcp.dgone.net/mcp/|'
+```
+
+To rotate it, set a new value in `.env` and run `docker compose up -d`, then update the URL in Claude.
+
 ### Architecture
 
 ```text
