@@ -51,6 +51,13 @@ services:
       - "traefik.http.routers.garmin-mcp-secret.middlewares=garmin-secret-path"
       - "traefik.http.routers.garmin-mcp-secret.service=garmin-mcp"
       - "traefik.http.middlewares.garmin-secret-path.replacepath.path=/mcp"
+      # OAuth discovery must answer 404, not basic auth's 401: a 401 makes
+      # Claude treat the server as OAuth-protected and fail to "register".
+      # The app has no OAuth, so these paths only ever return 404.
+      - "traefik.http.routers.garmin-mcp-discovery.entrypoints=web"
+      - "traefik.http.routers.garmin-mcp-discovery.rule=Host(`garmin-mcp.dgone.net`) && (PathPrefix(`/.well-known/`) || Path(`/register`) || Path(`/authorize`) || Path(`/token`))"
+      - "traefik.http.routers.garmin-mcp-discovery.priority=900"
+      - "traefik.http.routers.garmin-mcp-discovery.service=garmin-mcp"
 
 volumes:
   garmin-tokens:
