@@ -24,3 +24,6 @@ tests/fixtures/captured/*
 !tests/fixtures/captured/poc_walk_run.json
 traefik/conf/middleware.yaml
 .env.example.local
+*.mcpb
+garmin-mcp.mcpb
+garmin-mcp.dxt

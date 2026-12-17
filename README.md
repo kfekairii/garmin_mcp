@@ -265,30 +265,84 @@ For a named Garmin HR zone, use the same target type with `zoneNumber` instead:
 ```
 ## One-click Install (Claude Desktop)
 
-The easiest way to add this server to Claude Desktop is via the `.dxt` Desktop Extension file — no JSON editing required.
+The easiest way to add this server to Claude Desktop is via an `.mcpb` Desktop Extension — no JSON editing required.
+
+The extension connects to the **hosted** Garmin MCP server at `https://garmin-mcp.dgone.net/mcp` using a local `mcp-remote` bridge. Garmin authentication is handled on the server; you only need the Traefik basic auth token.
 
 ### Download and install
 
-1. Download the latest `garmin-mcp.dxt` from the [Releases page](https://github.com/Taxuspt/garmin_mcp/releases).
-2. Drag the `.dxt` file into the Claude Desktop window, **or** double-click it, **or** go to **Settings → Extensions → Install Extension** and select the file.
-3. Claude Desktop will prompt you for optional configuration (token path, email, password).
+1. Download the latest `garmin-mcp.mcpb` from the [Releases page](https://github.com/kfekairii/garmin_mcp/releases), or build it locally (see below).
+2. Drag the `.mcpb` file into the Claude Desktop window, **or** double-click it, **or** go to **Settings → Extensions → Install Extension** and select the file.
+3. When prompted, enter:
+   - **MCP server URL:** `https://garmin-mcp.dgone.net/mcp` (default)
+   - **Basic auth token:** your base64-encoded `username:password` (see below)
 
-### First-time authentication
+> **Note:** `.dxt` extensions still work in Claude Desktop, but `.mcpb` is the current format.
 
-The extension installs and runs the server automatically, but you must authenticate with Garmin once before data can be fetched:
+### Generate the basic auth token
+
+The token is **not** bundled in the extension. Generate it from your Traefik credentials:
 
 ```bash
-uvx --python 3.12 --from git+https://github.com/Taxuspt/garmin_mcp garmin-mcp-auth
+# Option A — from .env on the server
+source .env
+printf "%s:%s" "$TRAEFIK_BASIC_AUTH_USER" "$TRAEFIK_BASIC_AUTH_PASSWORD" | base64
+
+# Option B — manually
+printf "garmin:your-password" | base64
 ```
 
-This saves OAuth tokens to `~/.garminconnect`. After that the server works without any credentials in the config.
+Paste the output (without the `Basic ` prefix) into the extension's **Basic auth token** field. Claude stores it securely in your OS keychain.
 
-> **Note:** Tokens are valid for approximately 6 months. Re-run `garmin-mcp-auth` when they expire.
+### Build the `.mcpb` yourself
 
-### Build the `.dxt` yourself
+Prerequisites: [Node.js](https://nodejs.org/) and the MCPB CLI.
 
 ```bash
-bash scripts/build_dxt.sh   # produces garmin-mcp.dxt in the repo root
+npm install -g @anthropic-ai/mcpb
+bash scripts/build_mcpb.sh   # produces garmin-mcp.mcpb in the repo root
+```
+
+Or without a global install:
+
+```bash
+cd dxt
+npx @anthropic-ai/mcpb pack . ../garmin-mcp.mcpb
+```
+
+The manifest lives in `dxt/manifest.json`. It contains no secrets — only the public server URL and placeholders for user-provided auth.
+
+### Manual config (without extension)
+
+Add to `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS:
+
+```json
+{
+  "mcpServers": {
+    "garmin": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote",
+        "https://garmin-mcp.dgone.net/mcp",
+        "--transport",
+        "http-only",
+        "--header",
+        "Authorization:${AUTH_HEADER}"
+      ],
+      "env": {
+        "AUTH_HEADER": "Basic YOUR_BASE64_TOKEN"
+      }
+    }
+  }
+}
+```
+
+### Architecture
+
+```text
+Claude Desktop -> mcp-remote (local stdio) -> Traefik (basic auth) -> Garmin MCP (Docker)
+                         https://garmin-mcp.dgone.net/mcp
 ```
 
 ---
