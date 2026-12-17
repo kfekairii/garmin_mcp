@@ -25,6 +25,8 @@ services:
       - GARMIN_MCP_TRANSPORT=${GARMIN_MCP_TRANSPORT:-streamable-http}
       - GARMIN_MCP_HOST=0.0.0.0
       - GARMIN_MCP_PORT=8000
+      # Your time zone, so times you log are read as local time (the container runs in UTC)
+      - GARMIN_TZ=${GARMIN_TZ:-Africa/Algiers}
     volumes:
       - garmin-tokens:/root/.garminconnect
     restart: unless-stopped
